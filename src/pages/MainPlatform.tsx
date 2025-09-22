@@ -23,9 +23,10 @@ const MainPlatform = () => {
     return () => listener?.subscription.unsubscribe();
   }, []);
 
-  useEffect(() => {
-    if (!loading && !user) navigate('/');
-  }, [user, loading]);
+  // Temporarily allow unauthenticated access to the dashboard
+  // useEffect(() => {
+  //   if (!loading && !user) navigate('/');
+  // }, [user, loading]);
 
   return (
     <div className="min-h-screen">

@@ -253,62 +253,12 @@ const LandingPage = () => {
                   </DropdownMenuContent>
                 </DropdownMenu>
               ) : (
-                <Dialog open={signInOpen} onOpenChange={setSignInOpen}>
-                  <DialogTrigger asChild>
-                    <Button
-                      onClick={() => setSignInOpen(true)}
-                      className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white"
-                    >
-                      Sign In
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-w-md bg-white dark:bg-slate-800" aria-describedby="dialog-desc">
-                    <DialogHeader>
-                      <DialogTitle className="text-slate-900 dark:text-white">Sign In</DialogTitle>
-                    </DialogHeader>
-                    <p id="dialog-desc" className="sr-only">Sign in to your account using email, password, or Google.</p>
-                    <form onSubmit={handleEmailSignIn} className="space-y-4">
-                      <Input
-                        type="email"
-                        placeholder="Email"
-                        value={email}
-                        onChange={e => setEmail(e.target.value)}
-                        className="bg-white dark:bg-slate-700"
-                        required
-                      />
-                      <Input
-                        type="password"
-                        placeholder="Password"
-                        value={password}
-                        onChange={e => setPassword(e.target.value)}
-                        className="bg-white dark:bg-slate-700"
-                        required
-                      />
-                      {error && <div className="text-red-500 text-sm">{error}</div>}
-                      <Button
-                        type="submit"
-                        className="w-full bg-gradient-to-r from-teal-500 to-blue-600"
-                        disabled={loading}
-                      >
-                        {loading ? 'Signing In...' : 'Sign In with Email'}
-                      </Button>
-                    </form>
-                    <div className="flex items-center my-4">
-                      <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
-                      <span className="mx-2 text-slate-400 dark:text-slate-500 text-xs">OR</span>
-                      <div className="flex-1 border-t border-slate-300 dark:border-slate-600"></div>
-                    </div>
-                    <Button
-                      onClick={handleGoogleSignIn}
-                      className="w-full bg-white dark:bg-slate-700 border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-white flex items-center justify-center"
-                      disabled={loading}
-                      type="button"
-                    >
-                      <svg className="h-5 w-5 mr-2" /* Google icon SVG here */ />
-                      Sign In with Google
-                    </Button>
-                  </DialogContent>
-                </Dialog>
+                <Button
+                  onClick={() => navigate("/platform")}
+                  className="bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 text-white"
+                >
+                  Go to Dashboard
+                </Button>
               )}
             </div>
           </div>
@@ -342,13 +292,7 @@ const LandingPage = () => {
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <Button 
                 size="lg"
-                onClick={() => {
-                  if (user) {
-                    navigate("/platform");
-                  } else {
-                    setSignInOpen(true);
-                  }
-                }}
+                onClick={() => navigate("/platform")}
                 className="bg-gradient-to-r from-teal-500 to-blue-600 hover:from-teal-600 hover:to-blue-700 text-lg px-8 py-3"
               >
                 Start Reporting Issues
