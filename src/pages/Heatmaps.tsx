@@ -132,7 +132,7 @@ const Heatmaps = () => {
         <div className="relative z-10">
           <div className="flex items-center justify-between">
             <div>
-              <h1 className="text-2xl font-bold mb-1">City Insights & Heatmaps</h1>
+              <h1 className="text-2xl font-bold mb-1">Campus Insights & Heatmaps</h1>
               <p className="text-blue-100">Real-time civic data visualization</p>
             </div>
             <div className="text-right">

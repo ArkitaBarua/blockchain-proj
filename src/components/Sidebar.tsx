@@ -102,7 +102,7 @@ const Sidebar = ({ collapsed, setSidebarCollapsed }: SidebarProps) => {
                   <span className="text-white font-bold text-sm">C</span>
                 </div>
                 <span className="text-xl font-bold bg-gradient-to-r from-teal-600 to-blue-600 bg-clip-text text-transparent">
-                  Civixity
+                  CiviCampus
                 </span>
               </div>
               <Button

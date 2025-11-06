@@ -40,11 +40,11 @@ const Navbar = ({ sidebarCollapsed, setSidebarCollapsed, user }: NavbarProps) =>
           <div className="flex items-center space-x-2">
             <img 
               src="/logo.jpg" 
-              alt="Civixity Logo" 
+              alt="CiviCampus Logo" 
               className="w-8 h-8 rounded-lg object-cover"
             />
             <span className="text-xl font-bold bg-gradient-to-r from-teal-600 to-blue-600 bg-clip-text text-transparent">
-              Civixity
+              CiviCampus
             </span>
           </div>
         </div>

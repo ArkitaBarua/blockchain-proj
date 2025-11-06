@@ -139,7 +139,7 @@ const LandingPage = () => {
     {
       name: "Sarah Chen",
       role: "Community Leader",
-      content: "Civixity transformed how our neighborhood tackles local issues. The AI detection is incredibly accurate!",
+      content: "CiviCampus transformed how our neighborhood tackles local issues. The AI detection is incredibly accurate!",
       rating: 5
     },
     {
@@ -218,11 +218,11 @@ const LandingPage = () => {
             <div className="flex items-center space-x-2">
               <img 
                 src="/logo.jpg" 
-                alt="Civixity Logo" 
+                alt="CiviCampus Logo" 
                 className="w-8 h-8 rounded-lg object-cover"
               />
               <span className="text-xl font-bold bg-gradient-to-r from-teal-600 to-blue-600 bg-clip-text text-transparent">
-                Civixity
+                CiviCampus
               </span>
             </div>
             
@@ -276,7 +276,7 @@ const LandingPage = () => {
               </span>
               <br />
               <span className="text-slate-900 dark:text-white">
-                Neighborhood
+                Campus
               </span>
               <br />
               <span className="text-2xl md:text-3xl lg:text-4xl font-medium text-slate-600 dark:text-slate-300">
@@ -286,7 +286,7 @@ const LandingPage = () => {
             
             <p className="text-xl text-slate-600 dark:text-slate-300 max-w-3xl mx-auto mb-8">
               Join the future of civic engagement with AI-powered issue reporting, 
-              blockchain rewards, and community-driven solutions.
+              blockchain rewards, and community-driven campus solutions.
             </p>
             
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
@@ -479,13 +479,13 @@ const LandingPage = () => {
             <div className="flex items-center space-x-2 mb-4 md:mb-0">
               <img 
                 src="/logo.jpg" 
-                alt="Civixity Logo" 
+                alt="CiviCampus Logo" 
                 className="w-8 h-8 rounded-lg object-cover"
               />
-              <span className="text-xl font-bold">Civixity</span>
+              <span className="text-xl font-bold">CiviCampus</span>
             </div>
             <div className="text-slate-400">
-              © 2024 Civixity. Empowering communities through technology.
+              © 2024 CiviCampus. Empowering communities through technology.
             </div>
           </div>
         </div>

@@ -165,7 +165,7 @@ const ChatBot = () => {
     } else if (input.includes("pothole") || input.includes("report")) {
       return "To report a pothole: 1) Take a photo, 2) Click 'Report Issue' on the home page, 3) Our AI will automatically detect the category and severity. You'll earn 25 CIVI points for each verified report!";
     } else if (input.includes("hello") || input.includes("hi")) {
-      return "Hello! I'm here to help you navigate Civixity. You can ask me about reporting issues, finding events, redeeming points, or anything else related to civic engagement.";
+      return "Hello! I'm here to help you navigate CiviCampus. You can ask me about reporting issues, finding events, redeeming points, or anything else related to civic engagement.";
     } else {
       return "I understand you're asking about civic matters. I can help you with reporting issues, finding volunteer events, redeeming CIVI points, or checking the status of reports in your area. What specific information do you need?";
     }
