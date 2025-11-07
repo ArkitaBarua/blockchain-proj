@@ -25,10 +25,37 @@ import { supabase } from "@/lib/supabaseClient";
 import { useToast } from "@/hooks/use-toast";
 import { formatDistanceToNow, parseISO } from "date-fns";
 import { usePoints } from "@/contexts/PointsContext";
+import { useBlockchain } from "@/blockchain/useBlockchain";
+import { uploadToIPFS } from "@/lib/ipfs";
+import { Wallet, Coins, CheckCircle2 } from "lucide-react";
 
 const HomePage = () => {
   const [posts, setPosts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  
+  // Blockchain integration
+  const {
+    connectWallet,
+    isConnected,
+    isLoading: blockchainLoading,
+    error: blockchainError,
+    registerStudent,
+    isRegistered,
+    isAuthority,
+    reportProblem,
+    voteOnProblem,
+    getProblems,
+    problems: blockchainProblems,
+    tokenBalance,
+    getTokenBalance,
+    submitResolution,
+    checkRegistrationStatus,
+  } = useBlockchain();
+  
+  const [showRegistrationModal, setShowRegistrationModal] = useState(false);
+  const [registrationData, setRegistrationData] = useState({ name: '', institution: '' });
+  const [showResolutionModal, setShowResolutionModal] = useState(false);
+  const [resolutionData, setResolutionData] = useState({ problemId: 0, proof: '' });
 
   const stories = [
     {
@@ -212,45 +239,191 @@ const HomePage = () => {
     }
   };
 
+  // Handle blockchain registration
+  const handleRegister = async () => {
+    if (!registrationData.name || !registrationData.institution) {
+      toast({ title: "Error", description: "Please fill in all fields" });
+      return;
+    }
+    try {
+      await registerStudent(registrationData.name, registrationData.institution);
+      setShowRegistrationModal(false);
+      setRegistrationData({ name: '', institution: '' });
+      toast({ title: "Registered!", description: "You are now registered on the blockchain!" });
+    } catch (error: any) {
+      toast({ title: "Registration Failed", description: error.message || "Failed to register" });
+    }
+  };
+
   // Handle new post submission
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    
     setUploading(true);
-    let imageUrl = null;
-    if (newPost.image) {
-      const fileExt = newPost.image.name.split('.').pop();
-      const fileName = `${Date.now()}.${fileExt}`;
-      const { data: storageData, error: storageError } = await supabase.storage
-        .from('post-images')
-        .upload(fileName, newPost.image);
-      if (storageError) {
-        alert('Image upload failed: ' + storageError.message);
-      }
-      if (!storageError && storageData) {
-        const { data: publicUrlData } = supabase.storage
-          .from('post-images')
-          .getPublicUrl(storageData.path);
-        imageUrl = publicUrlData.publicUrl;
-        if (!imageUrl) {
-          imageUrl = `https://xehqydqnqzxbspsxwdff.supabase.co/storage/v1/object/public/post-images/${storageData.path}`;
+    
+    try {
+      console.log('=== POST SUBMISSION START ===');
+      console.log('Initial isConnected:', isConnected);
+      console.log('Initial isRegistered:', isRegistered);
+      
+      // Step 0: Check if wallet is connected, if not, try to connect
+      let walletConnected = isConnected;
+      if (!walletConnected) {
+        console.log('Wallet not connected, attempting to connect...');
+        toast({ 
+          title: "Connecting Wallet", 
+          description: "Please approve the connection in MetaMask to enable blockchain features.",
+        });
+        try {
+          await connectWallet();
+          console.log('Wallet connection successful');
+          // Wait for state to update and re-check
+          await new Promise(resolve => setTimeout(resolve, 1000));
+          // Force re-check by calling checkRegistrationStatus which will update state
+          await checkRegistrationStatus();
+          walletConnected = true; // Assume connected if no error
+          toast({ 
+            title: "Wallet Connected!", 
+            description: "Blockchain features enabled.",
+          });
+        } catch (connectError: any) {
+          console.error('Wallet connection failed:', connectError);
+          toast({ 
+            title: "Connection Failed", 
+            description: connectError.message || "Failed to connect wallet. Post will be saved locally only.",
+            variant: "destructive"
+          });
+          walletConnected = false;
         }
       }
-    }
-    // Determine final category
-    const finalCategory = newPost.category === 'Other' && newPost.otherCategory.trim() ? `Other: ${newPost.otherCategory.trim()}` : newPost.category;
-    // Determine username for post
-    const postUsername = postAnonymous ? 'Anonymous' : username;
-    // Insert post into Supabase
-    const { error: insertError } = await supabase.from('posts').insert([
-      {
+      
+      console.log('Wallet connected status after check:', walletConnected);
+
+      let imageUrl = null;
+      if (newPost.image) {
+        const fileExt = newPost.image.name.split('.').pop();
+        const fileName = `${Date.now()}.${fileExt}`;
+        const { data: storageData, error: storageError } = await supabase.storage
+          .from('post-images')
+          .upload(fileName, newPost.image);
+        if (storageError) {
+          alert('Image upload failed: ' + storageError.message);
+        }
+        if (!storageError && storageData) {
+          const { data: publicUrlData } = supabase.storage
+            .from('post-images')
+            .getPublicUrl(storageData.path);
+          imageUrl = publicUrlData.publicUrl;
+          if (!imageUrl) {
+            imageUrl = `https://xehqydqnqzxbspsxwdff.supabase.co/storage/v1/object/public/post-images/${storageData.path}`;
+          }
+        }
+      }
+
+      // Determine final category
+      const finalCategory = newPost.category === 'Other' && newPost.otherCategory.trim() ? `Other: ${newPost.otherCategory.trim()}` : newPost.category;
+      // Determine username for post - default to "arkita" if username is null/undefined
+      const postUsername = postAnonymous ? 'Anonymous' : (username || 'arkita');
+      const timestamp = new Date().toISOString();
+
+      // Step 2: Upload to IPFS for blockchain
+      let ipfsHash = '';
+      let blockchainProblemId = null;
+      
+      // Check if wallet is connected (use the variable we just checked)
+      if (walletConnected) {
+        console.log('Wallet is connected, proceeding with blockchain operations...');
+        
+        // Check registration status fresh
+        let userRegistered = isRegistered;
+        console.log('Current registration status:', userRegistered);
+        
+        // If not registered, try to auto-register with default values
+        if (!userRegistered) {
+          console.log('User not registered, attempting auto-registration...');
+          try {
+            const defaultName = username || user?.email?.split('@')[0] || 'User';
+            const defaultInstitution = 'Civixity Community';
+            console.log('Registering with:', { defaultName, defaultInstitution });
+            await registerStudent(defaultName, defaultInstitution);
+            console.log('Auto-registration transaction sent, waiting for confirmation...');
+            // Wait for transaction to be mined and state to update
+            await new Promise(resolve => setTimeout(resolve, 2000));
+            // Re-check registration status
+            await checkRegistrationStatus();
+            userRegistered = true; // Assume success if no error thrown
+            console.log('Registration should be complete now');
+          } catch (regError: any) {
+            console.error('Auto-registration failed:', regError);
+            console.error('Registration error details:', {
+              message: regError.message,
+              code: regError.code,
+              reason: regError.reason
+            });
+            toast({ 
+              title: "Registration Failed", 
+              description: regError.message || regError.reason || "Could not register on blockchain. Post saved locally only.",
+              variant: "destructive"
+            });
+            userRegistered = false;
+          }
+        }
+        
+        // Try to report on blockchain if connected and registered
+        if (userRegistered) {
+          try {
+            console.log('Uploading to IPFS...');
+            const ipfsData = {
+              title: newPost.title,
+              description: newPost.description,
+              imageUrl: imageUrl,
+              location: newPost.location,
+              category: finalCategory,
+              latitude: newPost.latitude,
+              longitude: newPost.longitude,
+              timestamp: timestamp,
+            };
+            
+            ipfsHash = await uploadToIPFS(ipfsData);
+            console.log('IPFS hash:', ipfsHash);
+            
+            // Step 3: Report problem on blockchain
+            console.log('Calling reportProblem on blockchain...');
+            blockchainProblemId = await reportProblem(ipfsHash, finalCategory);
+            console.log('Blockchain problem ID:', blockchainProblemId);
+            
+            toast({ 
+              title: "Blockchain Updated!", 
+              description: `Problem reported on blockchain! Received 1 CAMP token. Problem ID: ${blockchainProblemId}` 
+            });
+            await getTokenBalance(); // Refresh token balance
+          } catch (blockchainError: any) {
+            console.error('Blockchain error details:', blockchainError);
+            console.error('Error message:', blockchainError.message);
+            console.error('Error stack:', blockchainError.stack);
+            toast({ 
+              title: "Blockchain Error", 
+              description: blockchainError.message || "Failed to report on blockchain, but post was saved locally",
+              variant: "destructive"
+            });
+          }
+        } else {
+          console.log('User still not registered after auto-registration attempt');
+        }
+      } else {
+        console.log('Wallet not connected, skipping blockchain operations');
+      }
+
+      // Step 4: Insert post into Supabase (always save locally)
+      const postData: any = {
         title: newPost.title,
         description: newPost.description,
         author: postUsername,
         user_id: user?.id,
-        timestamp: new Date().toISOString(),
+        timestamp: timestamp,
         location: newPost.location,
         category: finalCategory,
-        severity: 5, // Optionally add severity input
+        severity: 5,
         upvotes: 0,
         downvotes: 0,
         comments: 0,
@@ -259,26 +432,94 @@ const HomePage = () => {
         ai_detected: false,
         latitude: newPost.latitude,
         longitude: newPost.longitude,
+      };
+
+      // Only add blockchain fields if they have values
+      // Note: These columns need to exist in your database. Run the migration SQL if you haven't.
+      // For now, we'll try to insert them, but catch the error if columns don't exist
+      if (blockchainProblemId !== null && blockchainProblemId !== undefined) {
+        postData.blockchain_problem_id = blockchainProblemId;
       }
-    ]);
-    setUploading(false);
-    if (!insertError) {
-      // Add 30 points for posting a report
-      addPoints(30);
-      setNewPost({ title: "", description: "", image: null, location: "", autoDetectLocation: false, category: "Potholes", otherCategory: "", latitude: null, longitude: null });
-      setDialogOpen(false);
-      setPostAnonymous(false);
-      toast({ title: "Posted!", description: "Your report has been submitted. +30 points earned!" });
-      // Refetch posts
-      const { data, error } = await supabase
-        .from('posts')
-        .select('*')
-        .order('timestamp', { ascending: false });
-      if (!error && data) {
-        setPosts(data);
+      if (ipfsHash && ipfsHash.trim() !== '') {
+        postData.ipfs_hash = ipfsHash;
       }
-    } else {
-      alert('Post creation failed: ' + insertError.message);
+
+      let insertError = null;
+      try {
+        const { error } = await supabase.from('posts').insert([postData]);
+        insertError = error;
+        
+        // If error is about missing columns, try inserting without blockchain fields
+        if (error && error.message && (error.message.includes('column') || error.message.includes('schema cache'))) {
+          console.log('Database columns missing, retrying without blockchain fields...');
+          console.log('Error:', error.message);
+          // Remove blockchain fields and try again
+          const { blockchain_problem_id, ipfs_hash, ...postDataWithoutBlockchain } = postData;
+          const { error: retryError } = await supabase.from('posts').insert([postDataWithoutBlockchain]);
+          insertError = retryError;
+          if (!retryError) {
+            toast({ 
+              title: "Post Saved!", 
+              description: "Post saved to database. Blockchain transaction completed! Please add database columns (see QUICK_FIX_DATABASE.md) to link blockchain data.",
+              variant: "default"
+            });
+          }
+        }
+      } catch (dbError: any) {
+        // If error is about missing columns, try inserting without blockchain fields
+        if (dbError.message && (dbError.message.includes('column') || dbError.message.includes('schema cache'))) {
+          console.log('Database columns missing, retrying without blockchain fields...');
+          // Remove blockchain fields and try again
+          const { blockchain_problem_id, ipfs_hash, ...postDataWithoutBlockchain } = postData;
+          const { error: retryError } = await supabase.from('posts').insert([postDataWithoutBlockchain]);
+          insertError = retryError;
+          if (!retryError) {
+            toast({ 
+              title: "Post Saved!", 
+              description: "Post saved to database. Blockchain transaction completed! Please add database columns to enable full integration.",
+              variant: "default"
+            });
+          }
+        } else {
+          insertError = dbError;
+        }
+      }
+
+      setUploading(false);
+      
+      if (!insertError) {
+        // Add 30 points for posting a report (Supabase points)
+        addPoints(30);
+        setNewPost({ title: "", description: "", image: null, location: "", autoDetectLocation: false, category: "Potholes", otherCategory: "", latitude: null, longitude: null });
+        setDialogOpen(false);
+        setPostAnonymous(false);
+        toast({ 
+          title: "Posted!", 
+          description: isConnected && isRegistered 
+            ? "Your report has been submitted to blockchain and database! +30 points + 1 CAMP token earned!" 
+            : "Your report has been submitted. +30 points earned!" 
+        });
+        
+        // Refetch posts
+        const { data, error } = await supabase
+          .from('posts')
+          .select('*')
+          .order('timestamp', { ascending: false });
+        if (!error && data) {
+          setPosts(data);
+        }
+        
+        // Refresh blockchain problems if connected
+        if (isConnected) {
+          await getProblems();
+        }
+      } else {
+        alert('Post creation failed: ' + insertError.message);
+      }
+    } catch (error: any) {
+      setUploading(false);
+      console.error('Error submitting post:', error);
+      toast({ title: "Error", description: error.message || "Failed to submit post" });
     }
   };
 
@@ -317,10 +558,84 @@ const HomePage = () => {
     setUserVotes(newVotes);
     localStorage.setItem('userVotes', JSON.stringify(newVotes));
 
-    // Add 5 points for voting on someone else's post
-    if (!isOwnPost) {
-      addPoints(5);
-      toast({ title: "Vote recorded!", description: `+5 points for ${type === 'up' ? 'upvoting' : 'downvoting'} this post!` });
+    // Vote on blockchain if connected and registered and post has blockchain_problem_id
+    if (isConnected && isRegistered && post.blockchain_problem_id !== null && post.blockchain_problem_id !== undefined) {
+      try {
+        const voteValue = type === 'up' ? 1 : -1;
+        await voteOnProblem(post.blockchain_problem_id, voteValue);
+        toast({ 
+          title: "Vote recorded!", 
+          description: `+5 points + 0.1 CAMP token for ${type === 'up' ? 'upvoting' : 'downvoting'}!` 
+        });
+        await getTokenBalance(); // Refresh token balance
+      } catch (blockchainError: any) {
+        console.error('Blockchain vote error:', blockchainError);
+        // Still show success for Supabase vote
+        if (!isOwnPost) {
+          addPoints(5);
+          toast({ title: "Vote recorded!", description: `+5 points for ${type === 'up' ? 'upvoting' : 'downvoting'} this post!` });
+        }
+      }
+    } else {
+      // Add 5 points for voting on someone else's post (Supabase only)
+      if (!isOwnPost) {
+        addPoints(5);
+        toast({ title: "Vote recorded!", description: `+5 points for ${type === 'up' ? 'upvoting' : 'downvoting'} this post!` });
+      }
+    }
+  };
+
+  // Handle resolution submission (Authority only)
+  const handleSubmitResolution = async () => {
+    if (!resolutionData.proof.trim()) {
+      toast({ title: "Error", description: "Please provide a resolution proof" });
+      return;
+    }
+    
+    try {
+      // Upload resolution proof to IPFS
+      const proofData = {
+        proof: resolutionData.proof,
+        timestamp: new Date().toISOString(),
+      };
+      const proofIpfsHash = await uploadToIPFS(proofData);
+      
+      // Submit resolution on blockchain
+      await submitResolution(resolutionData.problemId, proofIpfsHash);
+      
+      setShowResolutionModal(false);
+      setResolutionData({ problemId: 0, proof: '' });
+      toast({ title: "Resolution Submitted!", description: "Problem marked as resolved! Received 5 CAMP tokens." });
+      await getTokenBalance();
+      await getProblems();
+      
+      // Update Supabase post if it exists
+      const post = posts.find(p => p.blockchain_problem_id === resolutionData.problemId);
+      if (post) {
+        const updateData: any = {};
+        // Only update resolved fields if columns exist
+        try {
+          updateData.resolved = true;
+          updateData.resolved_at = new Date().toISOString();
+          await supabase
+            .from('posts')
+            .update(updateData)
+            .eq('id', post.id);
+        } catch (updateError) {
+          // Columns may not exist, that's okay
+          console.log('Could not update resolved status (columns may not exist)');
+        }
+        // Refresh posts
+        const { data, error } = await supabase
+          .from('posts')
+          .select('*')
+          .order('timestamp', { ascending: false });
+        if (!error && data) {
+          setPosts(data);
+        }
+      }
+    } catch (error: any) {
+      toast({ title: "Resolution Failed", description: error.message || "Failed to submit resolution" });
     }
   };
 
@@ -429,7 +744,7 @@ const HomePage = () => {
     const { error } = await supabase.from('comments').insert([{
       post_id: postId,
       user_id: user?.id,
-      author: username || user?.email || 'Anonymous',
+      author: username || user?.email || 'arkita',
       content: newComment[postId],
     }]);
     if (error) {
@@ -461,6 +776,54 @@ const HomePage = () => {
 
   return (
     <div className="max-w-4xl mx-auto space-y-8 p-4">
+      {/* Blockchain Wallet Connection & Token Balance */}
+      <Card className="bg-gradient-to-r from-blue-50 to-purple-50 dark:from-blue-900/20 dark:to-purple-900/20 border-blue-200 dark:border-blue-700">
+        <CardContent className="p-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-4">
+              {!isConnected ? (
+                <Button 
+                  onClick={connectWallet}
+                  disabled={blockchainLoading}
+                  className="bg-gradient-to-r from-blue-500 to-purple-500 hover:from-blue-600 hover:to-purple-600"
+                >
+                  <Wallet className="h-4 w-4 mr-2" />
+                  {blockchainLoading ? 'Connecting...' : 'Connect Wallet'}
+                </Button>
+              ) : (
+                <div className="flex items-center gap-4">
+                  <Badge variant="outline" className="bg-green-100 text-green-700 dark:bg-green-900/30 dark:text-green-300">
+                    <CheckCircle2 className="h-3 w-3 mr-1" />
+                    Connected
+                  </Badge>
+                  {isRegistered && (
+                    <Badge variant="outline" className="bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-300">
+                      Registered
+                    </Badge>
+                  )}
+                  {isAuthority && (
+                    <Badge variant="outline" className="bg-purple-100 text-purple-700 dark:bg-purple-900/30 dark:text-purple-300">
+                      Authority
+                    </Badge>
+                  )}
+                </div>
+              )}
+            </div>
+            {isConnected && (
+              <div className="flex items-center gap-2">
+                <Coins className="h-5 w-5 text-yellow-500" />
+                <span className="font-semibold text-lg">{tokenBalance || '0'}</span>
+                <span className="text-sm text-slate-600 dark:text-slate-400">CAMP</span>
+              </div>
+            )}
+          </div>
+          {blockchainError && (
+            <div className="mt-2 text-sm text-red-600 dark:text-red-400">
+              {blockchainError}
+            </div>
+          )}
+        </CardContent>
+      </Card>
       {/* Hero Section with Gradient Background */}
       {/* <div className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-600 via-purple-600 to-indigo-700 p-8 text-white shadow-2xl">
         <div className="absolute inset-0 bg-black/10"></div>
@@ -733,6 +1096,78 @@ const HomePage = () => {
         </DialogContent>
       </Dialog>
 
+      {/* Blockchain Registration Modal */}
+      <Dialog open={showRegistrationModal} onOpenChange={setShowRegistrationModal}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Register on Blockchain</DialogTitle>
+          </DialogHeader>
+          <form onSubmit={(e) => { e.preventDefault(); handleRegister(); }} className="space-y-4">
+            <div>
+              <Label htmlFor="regName">Full Name</Label>
+              <Input
+                id="regName"
+                value={registrationData.name}
+                onChange={e => setRegistrationData({ ...registrationData, name: e.target.value })}
+                placeholder="Enter your full name"
+                required
+              />
+            </div>
+            <div>
+              <Label htmlFor="regInstitution">Institution</Label>
+              <Input
+                id="regInstitution"
+                value={registrationData.institution}
+                onChange={e => setRegistrationData({ ...registrationData, institution: e.target.value })}
+                placeholder="Enter your institution name"
+                required
+              />
+            </div>
+            <Button type="submit" className="w-full bg-gradient-to-r from-blue-500 to-purple-500" disabled={blockchainLoading}>
+              {blockchainLoading ? 'Registering...' : 'Register on Blockchain'}
+            </Button>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Resolution Modal (Authority Only) */}
+      {isAuthority && (
+        <Dialog open={showResolutionModal} onOpenChange={setShowResolutionModal}>
+          <DialogContent>
+            <DialogHeader>
+              <DialogTitle>Submit Resolution</DialogTitle>
+            </DialogHeader>
+            <form onSubmit={(e) => { e.preventDefault(); handleSubmitResolution(); }} className="space-y-4">
+              <div>
+                <Label htmlFor="resolutionProblemId">Problem ID</Label>
+                <Input
+                  id="resolutionProblemId"
+                  type="number"
+                  value={resolutionData.problemId}
+                  onChange={e => setResolutionData({ ...resolutionData, problemId: parseInt(e.target.value) || 0 })}
+                  placeholder="Enter blockchain problem ID"
+                  required
+                />
+              </div>
+              <div>
+                <Label htmlFor="resolutionProof">Resolution Proof</Label>
+                <Textarea
+                  id="resolutionProof"
+                  value={resolutionData.proof}
+                  onChange={e => setResolutionData({ ...resolutionData, proof: e.target.value })}
+                  placeholder="Describe the resolution or provide proof..."
+                  rows={4}
+                  required
+                />
+              </div>
+              <Button type="submit" className="w-full bg-gradient-to-r from-green-500 to-teal-500" disabled={blockchainLoading}>
+                {blockchainLoading ? 'Submitting...' : 'Submit Resolution'}
+              </Button>
+            </form>
+          </DialogContent>
+        </Dialog>
+      )}
+
       {/* AI Detection Dialog */}
       <Dialog open={aiDialogOpen} onOpenChange={setAIDialogOpen}>
         <DialogContent>
@@ -850,6 +1285,20 @@ const HomePage = () => {
                 {/* Post Actions */}
                 <div className="flex items-center justify-between pt-4 border-t border-slate-200/50 dark:border-slate-700/50">
                   <div className="flex items-center space-x-2">
+                    {isAuthority && isConnected && post.blockchain_problem_id !== null && post.blockchain_problem_id !== undefined && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => {
+                          setResolutionData({ problemId: post.blockchain_problem_id, proof: '' });
+                          setShowResolutionModal(true);
+                        }}
+                        className="bg-green-50 hover:bg-green-100 text-green-700 dark:bg-green-900/30 dark:hover:bg-green-900/50 dark:text-green-300 border-green-300 dark:border-green-700"
+                      >
+                        <CheckCircle2 className="h-4 w-4 mr-1" />
+                        Resolve
+                      </Button>
+                    )}
                     <Button 
                       variant="ghost" 
                       size="sm"

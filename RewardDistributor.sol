@@ -1,6 +1,8 @@
-pragma solidity ^0.8.19;
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/access/Ownable.sol";
+import "./ICampusToken.sol";
 
 contract RewardDistributor is Ownable {
     ICampusToken public token;
@@ -25,7 +27,7 @@ contract RewardDistributor is Ownable {
         _;
     }
 
-    constructor(address _token) {
+    constructor(address _token) Ownable(msg.sender) { // FIXED: Added Ownable(msg.sender)
         token = ICampusToken(_token);
         // sensible defaults (can be changed by owner)
         reportReward = 1 * 10**18; // 1 token (if token uses 18 decimals)
