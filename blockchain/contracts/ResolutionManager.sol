@@ -1,6 +1,9 @@
-pragma solidity ^0.8.19;
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/access/Ownable.sol";
+import "./ICampusIdentity.sol";
+import "./ProblemManager.sol";
 
 contract ResolutionManager is Ownable {
     ICampusIdentity public identity;
@@ -8,7 +11,7 @@ contract ResolutionManager is Ownable {
 
     event ResolutionSubmitted(uint256 indexed id, address indexed authority, string proof);
 
-    constructor(address _identity, address _problemManager) {
+    constructor(address _identity, address _problemManager) Ownable(msg.sender) { // FIXED: Added Ownable(msg.sender)
         identity = ICampusIdentity(_identity);
         problemManager = ProblemManager(_problemManager);
     }

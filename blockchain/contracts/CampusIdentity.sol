@@ -1,6 +1,8 @@
-pragma solidity ^0.8.19;
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/access/AccessControl.sol";
+import "./ICampusIdentity.sol";
 
 contract CampusIdentity is AccessControl, ICampusIdentity {
     bytes32 public constant AUTHORITY_ROLE = keccak256("AUTHORITY_ROLE");
@@ -19,7 +21,7 @@ contract CampusIdentity is AccessControl, ICampusIdentity {
     event AuthorityAdded(address indexed authority);
 
     constructor() {
-        _setupRole(DEFAULT_ADMIN_ROLE, msg.sender);
+        _grantRole(DEFAULT_ADMIN_ROLE, msg.sender); // FIXED: Changed from _setupRole
     }
 
     /// @notice Register as a student (anyone can call). Basic info kept on-chain.

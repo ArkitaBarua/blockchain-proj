@@ -1,6 +1,9 @@
-pragma solidity ^0.8.19;
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.20;
 
 import "@openzeppelin/contracts/access/Ownable.sol";
+import "./ICampusIdentity.sol";
+import "./IRewardDistributor.sol";
 
 contract ProblemManager is Ownable {
     ICampusIdentity public identity;
@@ -32,7 +35,7 @@ contract ProblemManager is Ownable {
     event Voted(uint256 indexed id, address indexed voter, int8 vote);
     event ProblemResolved(uint256 indexed id, address indexed resolver, string proof);
 
-    constructor(address _identity) {
+    constructor(address _identity) Ownable(msg.sender) { // FIXED: Added Ownable(msg.sender)
         identity = ICampusIdentity(_identity);
     }
 
